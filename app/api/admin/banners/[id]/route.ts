@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { getAdminSession } from '@/lib/auth';
+import { getAdminSessionFor } from '@/lib/auth';
 import { logAuditAction } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
@@ -11,7 +11,7 @@ interface RouteContext {
 
 export async function PUT(request: NextRequest, { params }: RouteContext) {
   try {
-    const user = await getAdminSession();
+    const user = await getAdminSessionFor('/admin/banners');
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -43,7 +43,7 @@ export async function PUT(request: NextRequest, { params }: RouteContext) {
 
 export async function DELETE(request: NextRequest, { params }: RouteContext) {
   try {
-    const user = await getAdminSession();
+    const user = await getAdminSessionFor('/admin/banners');
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

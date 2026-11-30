@@ -1,8 +1,15 @@
-export type AdminRole = 
-  | 'Super Admin' 
-  | 'Press & Media' 
-  | 'Innovation Director' 
+export type AdminRole =
+  | 'Super Admin'
+  | 'Press & Media'
+  | 'Innovation Director'
   | 'Financial Secretary';
+
+export const ADMIN_ROLES: readonly AdminRole[] = [
+  'Super Admin',
+  'Press & Media',
+  'Innovation Director',
+  'Financial Secretary',
+];
 
 export interface AdminSessionUser {
   id: number;
@@ -12,23 +19,38 @@ export interface AdminSessionUser {
   email: string;
 }
 
+/** Maps a stored role (any spacing/case) to a known role, or null if it is not one. */
+export function normalizeRole(role: unknown): AdminRole | null {
+  if (typeof role !== 'string') return null;
+  const clean = role.trim().toLowerCase();
+  return ADMIN_ROLES.find((r) => r.toLowerCase() === clean) || null;
+}
+
 /**
- * Role-Based Access Control (RBAC) Module Permission Checker
+ * Role-Based Access Control (RBAC) Module Permission Checker.
+ * Used by the admin menu, the /admin page guard (proxy.ts) and the admin API routes.
+ * Pages every signed-in admin needs: '/admin' (dashboard).
+ * Unknown roles get the dashboard only.
  */
 export function hasModulePermission(role: AdminRole | string, path: string): boolean {
-  if (role === 'Super Admin') return true;
+  if (path === '/admin' || path === '/admin/') return true;
 
-  if (role === 'Press & Media') {
-    return path.startsWith('/admin/news') || path.startsWith('/admin/about') || path.startsWith('/admin/gallery') || path === '/admin';
+  const known = normalizeRole(role);
+  const inModule = (base: string) => path === base || path.startsWith(`${base}/`);
+
+  if (known === 'Super Admin') return true;
+
+  if (known === 'Press & Media') {
+    return inModule('/admin/news') || inModule('/admin/about') || inModule('/admin/gallery');
   }
 
-  if (role === 'Innovation Director') {
-    return path.startsWith('/admin/innovations') || path.startsWith('/admin/opportunities') || path === '/admin';
+  if (known === 'Innovation Director') {
+    return inModule('/admin/innovations') || inModule('/admin/opportunities');
   }
 
-  if (role === 'Financial Secretary') {
-    return path.startsWith('/admin/scholarships') || path.startsWith('/admin/resources') || path === '/admin';
+  if (known === 'Financial Secretary') {
+    return inModule('/admin/scholarships') || inModule('/admin/resources');
   }
 
-  return true;
+  return false;
 }

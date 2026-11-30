@@ -16,6 +16,7 @@
  * Options:
  *   --file <path>   data file to read (default: data/gnuts_db.json)
  *   --apply         write to the database (otherwise preview only)
+ *   --only <list>   copy only these tables, e.g. --only history_milestones,resources
  *
  * Not copied:
  *   users     the old local accounts use plain-text default passwords; the first admin
@@ -32,7 +33,7 @@ const fileArg = args.indexOf('--file');
 const dataFile = path.resolve(fileArg >= 0 ? args[fileArg + 1] : 'data/gnuts_db.json');
 
 // Tables copied, in this order. Everything else in the file is skipped.
-const TABLES = [
+const ALL_TABLES = [
   'site_settings',
   'about_page',
   'history_milestones',
@@ -47,7 +48,20 @@ const TABLES = [
   'contact_messages',
   'audit_logs',
 ];
-const SKIPPED = { users: 'old local accounts (plain-text default passwords)', settings: 'legacy table, replaced by site_settings' };
+
+// --only history_milestones,resources : copy just these tables and leave every other table alone
+const onlyArg = args.indexOf('--only');
+const onlyList = onlyArg >= 0 ? String(args[onlyArg + 1] || '').split(',').map((t) => t.trim()).filter(Boolean) : null;
+if (onlyList) {
+  const unknown = onlyList.filter((t) => !ALL_TABLES.includes(t));
+  if (!onlyList.length || unknown.length) {
+    console.error(`\n✖ --only needs a comma-separated list of tables from: ${ALL_TABLES.join(', ')}` +
+      (unknown.length ? `\n  Unknown: ${unknown.join(', ')}` : '') + '\n');
+    process.exit(1);
+  }
+}
+const TABLES = onlyList ? ALL_TABLES.filter((t) => onlyList.includes(t)) : ALL_TABLES;
+const SKIPPED ={ users: 'old local accounts (plain-text default passwords)', settings: 'legacy table, replaced by site_settings' };
 
 // Site settings saved before these fields existed: fill in the values the union chose.
 const SITE_SETTINGS_FILL = {
@@ -109,7 +123,8 @@ async function main() {
     fail(`These tables don't exist yet: ${missing.join(', ')}.\n  Run the init-db step first (POST /api/admin/init-db), then run this script again.`);
   }
 
-  for (const [table, reason] of Object.entries(SKIPPED)) {
+  if (onlyList) console.log(`  Only copying: ${TABLES.join(', ')} (all other tables are left untouched)\n`);
+  for (const [table, reason] of onlyList ? [] : Object.entries(SKIPPED)) {
     if (Array.isArray(data[table]) && data[table].length) console.log(`  skip  ${table.padEnd(19)} ${data[table].length} row(s): ${reason}`);
   }
 

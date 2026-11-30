@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { getAuditLogs, logAuditAction } from '@/lib/audit';
-import { getAdminSession } from '@/lib/auth';
+import { getAdminSessionFor } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
 import { getSiteSettings, saveSiteSettings } from '@/lib/siteSettings';
 import { DEFAULT_SITE_SETTINGS, type SiteSettings } from '@/lib/siteSettingsShared';
@@ -105,7 +105,7 @@ function parseSettings(body: Record<string, unknown>, current: SiteSettings): Si
 // GET: Fetch settings, table row statistics, and audit logs (Protected)
 export async function GET() {
   try {
-    const session = await getAdminSession();
+    const session = await getAdminSessionFor('/admin/settings');
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
     }
@@ -195,7 +195,7 @@ export async function GET() {
 // POST: Save updated settings (Protected)
 export async function POST(request: Request) {
   try {
-    const session = await getAdminSession();
+    const session = await getAdminSessionFor('/admin/settings');
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
     }

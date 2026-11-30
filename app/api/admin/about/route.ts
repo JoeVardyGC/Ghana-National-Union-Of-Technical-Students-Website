@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { logAuditAction } from '@/lib/audit';
-import { getAdminSession } from '@/lib/auth';
+import { getAdminSessionFor } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,7 +58,7 @@ export async function GET() {
 // PUT: Update About Page Content (Protected)
 export async function PUT(request: Request) {
   try {
-    const session = await getAdminSession();
+    const session = await getAdminSessionFor('/admin/about');
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
     }

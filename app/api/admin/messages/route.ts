@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { logAuditAction } from '@/lib/audit';
-import { getAdminSession } from '@/lib/auth';
+import { getAdminSessionFor } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +10,7 @@ const DEFAULT_MESSAGES: any[] = [];
 // GET: List all contact messages (Protected)
 export async function GET(request: Request) {
   try {
-    const session = await getAdminSession();
+    const session = await getAdminSessionFor('/admin/messages');
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
     }
@@ -69,7 +69,7 @@ export async function GET(request: Request) {
 // PATCH: Bulk or quick update message status (Protected)
 export async function PATCH(request: Request) {
   try {
-    const session = await getAdminSession();
+    const session = await getAdminSessionFor('/admin/messages');
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
     }
@@ -104,7 +104,7 @@ export async function PATCH(request: Request) {
 // DELETE: Bulk delete contact messages (Protected)
 export async function DELETE(request: Request) {
   try {
-    const session = await getAdminSession();
+    const session = await getAdminSessionFor('/admin/messages');
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
     }

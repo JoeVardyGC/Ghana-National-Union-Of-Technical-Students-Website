@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { getAdminSession } from '@/lib/auth';
+import { getAdminSessionFor } from '@/lib/auth';
 import { logAuditAction } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const session = await getAdminSession();
+  const session = await getAdminSessionFor('/admin/settings');
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

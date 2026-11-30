@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { logAuditAction } from '@/lib/audit';
-import { getAdminSession } from '@/lib/auth';
+import { ADMIN_ROLES, getAdminSessionFor, normalizeRole } from '@/lib/auth';
 import { hashPassword, validateNewPassword } from '@/lib/password';
 
 export const dynamic = 'force-dynamic';
@@ -12,7 +12,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getAdminSession();
+    const session = await getAdminSessionFor('/admin/users');
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
     }
@@ -29,11 +29,37 @@ export async function PUT(
       avatar,
     } = body;
 
-    if (!name || !email) {
+    if (!name || !email || typeof name !== 'string' || typeof email !== 'string') {
       return NextResponse.json({ error: 'Name and email are required' }, { status: 400 });
     }
 
-    if (password && password.trim() !== '') {
+    if (!Number.isInteger(userId) || userId <= 0) {
+      return NextResponse.json({ error: 'Invalid user.' }, { status: 400 });
+    }
+
+    // A missing role keeps the current one; it never silently becomes Super Admin
+    const existing = await query('SELECT id, role FROM users WHERE id = ?', [userId]);
+    const current = (existing || []).find((u: any) => Number(u.id) === userId);
+    if (!current) {
+      return NextResponse.json({ error: 'User not found.' }, { status: 404 });
+    }
+
+    const roleGiven = role !== undefined && role !== null && role !== '';
+    const knownRole = roleGiven ? normalizeRole(role) : normalizeRole(current.role);
+    if (roleGiven && !knownRole) {
+      return NextResponse.json({ error: `Role must be one of: ${ADMIN_ROLES.join(', ')}.` }, { status: 400 });
+    }
+    const roleToSave = knownRole || current.role;
+
+    // The primary account and your own account must stay Super Admin, so nobody locks the union out
+    if ((userId === 1 || userId === session.id) && roleToSave !== 'Super Admin') {
+      return NextResponse.json(
+        { error: 'The primary Super Admin and your own account must keep the Super Admin role.' },
+        { status: 400 }
+      );
+    }
+
+    if (typeof password === 'string' && password.trim() !== '') {
       const passwordError = validateNewPassword(password);
       if (passwordError) {
         return NextResponse.json({ error: passwordError }, { status: 400 });
@@ -50,7 +76,7 @@ export async function PUT(
           name,
           email.toLowerCase().trim(),
           hashedPassword,
-          role || 'Super Admin',
+          roleToSave,
           userId,
         ]
       );
@@ -64,7 +90,7 @@ export async function PUT(
         [
           name,
           email.toLowerCase().trim(),
-          role || 'Super Admin',
+          roleToSave,
           userId,
         ]
       );
@@ -78,7 +104,7 @@ export async function PUT(
       userRole,
       'UPDATE_USER',
       email,
-      `Updated user account (#${userId}): "${name}" (${role})`
+      `Updated user account (#${userId}): "${name}" (${roleToSave})`
     );
 
     return NextResponse.json({ success: true, message: 'User account updated successfully' });
@@ -94,7 +120,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getAdminSession();
+    const session = await getAdminSessionFor('/admin/users');
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
     }

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { logAuditAction } from '@/lib/audit';
-import { getAdminSession } from '@/lib/auth';
+import { getAdminSessionFor } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -68,7 +68,7 @@ export async function GET(request: Request) {
 // POST: Create a new opportunity (Protected)
 export async function POST(request: Request) {
   try {
-    const session = await getAdminSession();
+    const session = await getAdminSessionFor('/admin/opportunities');
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
     }
@@ -137,7 +137,7 @@ export async function POST(request: Request) {
 // DELETE: Bulk delete opportunities (Protected)
 export async function DELETE(request: Request) {
   try {
-    const session = await getAdminSession();
+    const session = await getAdminSessionFor('/admin/opportunities');
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
     }

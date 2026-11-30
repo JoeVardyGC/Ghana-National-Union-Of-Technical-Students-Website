@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAdminSession } from '@/lib/auth';
+import { getAdminSessionFor } from '@/lib/auth';
 import { hasModulePermission } from '@/lib/authTypes';
 import { deleteSubscriber } from '@/lib/subscribers';
 import { logAuditAction } from '@/lib/audit';
@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 /** DELETE /api/admin/subscribers/:id removes one alert subscriber */
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getAdminSession();
+  const session = await getAdminSessionFor('/admin/subscribers');
   if (!session || !hasModulePermission(session.role, '/admin/subscribers')) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

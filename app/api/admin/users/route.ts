@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { logAuditAction } from '@/lib/audit';
-import { getAdminSession } from '@/lib/auth';
+import { ADMIN_ROLES, getAdminSessionFor, normalizeRole } from '@/lib/auth';
 import { hashPassword, validateNewPassword } from '@/lib/password';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +20,7 @@ const DEFAULT_USERS = [
 // GET: List all admin users (Protected)
 export async function GET(request: Request) {
   try {
-    const session = await getAdminSession();
+    const session = await getAdminSessionFor('/admin/users');
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
     }
@@ -69,7 +69,7 @@ export async function GET(request: Request) {
 // POST: Create a new admin user (Protected)
 export async function POST(request: Request) {
   try {
-    const session = await getAdminSession();
+    const session = await getAdminSessionFor('/admin/users');
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
     }
@@ -85,6 +85,15 @@ export async function POST(request: Request) {
 
     if (!name || !email || !password) {
       return NextResponse.json({ error: 'Name, email, and password are required' }, { status: 400 });
+    }
+
+    if (typeof name !== 'string' || typeof email !== 'string') {
+      return NextResponse.json({ error: 'Name and email must be text.' }, { status: 400 });
+    }
+
+    const knownRole = normalizeRole(role);
+    if (!knownRole) {
+      return NextResponse.json({ error: `Role must be one of: ${ADMIN_ROLES.join(', ')}.` }, { status: 400 });
     }
 
     const passwordError = typeof password === 'string' ? validateNewPassword(password) : 'Password is required.';
@@ -103,7 +112,7 @@ export async function POST(request: Request) {
         name,
         email.toLowerCase().trim(),
         hashedPassword,
-        role || 'Super Admin',
+        knownRole,
       ]
     );
 
@@ -115,7 +124,7 @@ export async function POST(request: Request) {
       userRole,
       'CREATE_USER',
       email,
-      `Created admin user account: "${name}" (${role})`
+      `Created admin user account: "${name}" (${knownRole})`
     );
 
     return NextResponse.json({
@@ -125,7 +134,7 @@ export async function POST(request: Request) {
         id: (insertResult as any)?.insertId || Date.now(),
         name,
         email: email.toLowerCase().trim(),
-        role,
+        role: knownRole,
         avatar: avatarUrl,
         created_at: new Date().toISOString().substring(0, 10),
       },
@@ -139,7 +148,7 @@ export async function POST(request: Request) {
 // DELETE: Bulk delete admin users (Protected)
 export async function DELETE(request: Request) {
   try {
-    const session = await getAdminSession();
+    const session = await getAdminSessionFor('/admin/users');
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
     }

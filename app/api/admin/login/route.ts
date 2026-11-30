@@ -6,6 +6,7 @@ import { hashPassword, isHashed, KNOWN_DEFAULT_PASSWORDS, verifyPassword } from 
 import { createSessionToken, SESSION_COOKIE_NAME, SESSION_MAX_AGE_SECONDS } from '@/lib/session';
 import type { AdminSessionUser } from '@/lib/authTypes';
 import { initializeDatabase } from '@/lib/dbInit';
+import { getClientIp } from '@/lib/rateLimit';
 
 // One setup at a time per server instance; skipped once a user exists
 let setupInFlight: Promise<unknown> | null = null;
@@ -33,17 +34,26 @@ const MAX_ATTEMPTS = 10;
 const WINDOW_MS = 15 * 60 * 1000;
 const attempts = new Map<string, { count: number; first: number }>();
 
-function isRateLimited(key: string): boolean {
+// Looser per-account cap: high enough that an attacker cannot easily lock a real admin out
+const MAX_ACCOUNT_ATTEMPTS = 30;
+
+function isRateLimited(key: string, max = MAX_ATTEMPTS): boolean {
   const now = Date.now();
   const entry = attempts.get(key);
   if (!entry || now - entry.first > WINDOW_MS) return false;
-  return entry.count >= MAX_ATTEMPTS;
+  return entry.count >= max;
 }
 
 function recordFailure(key: string) {
   const now = Date.now();
   const entry = attempts.get(key);
   if (!entry || now - entry.first > WINDOW_MS) {
+    // Drop expired entries so the map cannot grow without limit
+    if (attempts.size >= 5000) {
+      for (const [k, v] of attempts) {
+        if (now - v.first > WINDOW_MS) attempts.delete(k);
+      }
+    }
     attempts.set(key, { count: 1, first: now });
   } else {
     entry.count += 1;
@@ -59,10 +69,13 @@ export async function POST(request: Request) {
     }
 
     const cleanUsername = username.trim().toLowerCase();
-    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+    // Netlify's own client-IP header first: the visitor can put anything in x-forwarded-for
+    const ip = getClientIp(request);
     const throttleKey = `${ip}|${cleanUsername}`;
+    // Per-account limit too, so rotating IPs cannot keep guessing one admin's password
+    const accountKey = `account|${cleanUsername}`;
 
-    if (isRateLimited(throttleKey)) {
+    if (isRateLimited(throttleKey) || isRateLimited(accountKey, MAX_ACCOUNT_ATTEMPTS)) {
       return NextResponse.json(
         { error: 'Too many failed login attempts. Please wait 15 minutes and try again.' },
         { status: 429 }
@@ -95,10 +108,12 @@ export async function POST(request: Request) {
 
     if (!user || !valid) {
       recordFailure(throttleKey);
+      recordFailure(accountKey);
       return NextResponse.json({ error: INVALID_LOGIN }, { status: 401 });
     }
 
     attempts.delete(throttleKey);
+    attempts.delete(accountKey);
 
     // Passwords published in old code / seed data must not grant access in production
     if (KNOWN_DEFAULT_PASSWORDS.has(password) && process.env.NODE_ENV === 'production') {

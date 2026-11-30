@@ -50,3 +50,4 @@ next-env.d.ts
 
 # generated database export (contains site content)
 /supabase-import.sql
+backups/
